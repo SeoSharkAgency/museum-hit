@@ -16,7 +16,8 @@ const rooms = [
   { id: "origin", name: "Зал витоків", kicker: "2006–2015", z0: 1560, z1: 3360, floor: "court", mark: "02" },
   { id: "gold", name: "Зал чемпіонів", kicker: "2022–2026", z0: 3360, z1: 5160, floor: "court", mark: "03" },
   { id: "fame", name: "Зал слави", kicker: "гравці", z0: 5160, z1: 6960, floor: "court", mark: "04" },
-  { id: "arena", name: "Зал паркету", kicker: "клуб", z0: 6960, z1: 8720, floor: "court", window: true },
+  { id: "staff", name: "Заслужені працівники клубу", kicker: "керівництво", z0: 6960, z1: 8760, floor: "court", mark: "05" },
+  { id: "arena", name: "Зал паркету", kicker: "клуб", z0: 8760, z1: 10520, floor: "court", curtain: "Зал майбутніх трофеїв" },
 ];
 
 const tones = {
@@ -24,6 +25,7 @@ const tones = {
   origin: ["#0f3478", "#0b2557", "#081d45"],
   gold: ["#143a86", "#0d2c66", "#081d45"],
   fame: ["#1a4a96", "#12356e", "#0b2557"],
+  staff: ["#16386e", "#102850", "#0a1c3c"],
   arena: ["#0e2e6e", "#0a214f", "#071838"],
 };
 
@@ -157,16 +159,147 @@ function addDoor(parent, room) {
     { x0: DOOR, x1: X1, y0: CEIL, y1: FLOOR },
     { x0: -DOOR, x1: DOOR, y0: CEIL, y1: -210 },
   ];
+  let lintel = null;
   for (const panel of panels) {
     const wall = addSpan(parent, room, { ...panel, z, ry: 180 });
     if (!wall) continue;
     if (panel.x1 === -DOOR) addJamb(wall, "right");
     if (panel.x0 === DOOR) addJamb(wall, "left");
-    if (panel.y1 === -210 && room.mark) {
-      const mark = make("div", "numeral", wall);
-      mark.textContent = room.mark;
+    if (panel.y1 === -210) {
+      lintel = wall;
+      if (room.mark) {
+        const mark = make("div", "numeral", wall);
+        mark.textContent = room.mark;
+      }
     }
   }
+  return lintel;
+}
+
+function curtainPleats(x, width, count, top, bottom, id) {
+  const weights = [0.86, 1.16, 0.78, 1.2, 0.92, 1.08, 0.84];
+  const used = weights.slice(0, count);
+  const sum = used.reduce((total, weight) => total + weight, 0);
+  let cursor = x;
+  const defs = [];
+  const body = used.map((weight, index) => {
+    const step = (width * weight) / sum;
+    const left = cursor - 4;
+    const right = cursor + step + 4;
+    cursor += step;
+    const dip = [12, 5, 20, 8, 16, 3, 11][index];
+    const hem = bottom - dip;
+    const bow = step * 0.28;
+    const shine = (0.4 + (index % 3) * 0.05).toFixed(2);
+    const shape = `M ${left.toFixed(1)} ${top}
+      C ${(left + bow).toFixed(1)} ${top + 46}, ${(left + bow * 0.35).toFixed(1)} ${((top + hem) / 2).toFixed(1)}, ${(left + 1).toFixed(1)} ${hem}
+      Q ${((left + right) / 2).toFixed(1)} ${(hem + 7).toFixed(1)}, ${(right - 1).toFixed(1)} ${(hem - dip * 0.3).toFixed(1)}
+      C ${(right - bow * 0.35).toFixed(1)} ${((top + hem) / 2).toFixed(1)}, ${(right - bow).toFixed(1)} ${top + 38}, ${right.toFixed(1)} ${top} Z`;
+    const gid = `${id}${index}`;
+    defs.push(`<linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#050e22"/>
+      <stop offset="0.16" stop-color="#0c2244"/>
+      <stop offset="${shine}" stop-color="#8eafd0"/>
+      <stop offset="${(Number(shine) + 0.08).toFixed(2)}" stop-color="#1a3f72"/>
+      <stop offset="0.82" stop-color="#0a1c3c"/>
+      <stop offset="1" stop-color="#040a16"/>
+    </linearGradient>`);
+    return `<path fill="url(#${gid})" d="${shape}"/>`;
+  }).join("");
+  return { defs: defs.join(""), body };
+}
+
+function curtainSwag(x1, x2, y, drop) {
+  const mid = (x1 + x2) / 2;
+  const under = `M ${x1} ${y + 4} Q ${mid} ${y + drop + 16} ${x2} ${y + 4} Q ${mid} ${y + 10} ${x1} ${y + 4} Z`;
+  const body = `M ${x1} ${y} Q ${mid} ${y + drop} ${x2} ${y} Q ${mid} ${y + 8} ${x1} ${y} Z`;
+  const fold = `M ${x1 + 18} ${y + drop * 0.42} Q ${mid} ${y + drop * 0.72} ${x2 - 18} ${y + drop * 0.42}`;
+  const cord = `M ${x1 + 2} ${y + 2} Q ${mid} ${y + drop - 4} ${x2 - 2} ${y + 2}`;
+  return `<path fill="#071428" d="${under}"/><path fill="url(#velvet)" d="${body}"/><path fill="none" stroke="#9eb6d4" stroke-width="1.1" stroke-opacity="0.55" d="${fold}"/><path fill="none" stroke="#c9a24a" stroke-width="1.2" d="${cord}"/>`;
+}
+
+function curtainMarkup() {
+  const left = curtainPleats(2, 176, 7, 28, 492, "l");
+  const right = curtainPleats(162, 176, 7, 28, 492, "r");
+  const jabot = (x, flip) => {
+    const dir = flip ? -1 : 1;
+    const shape = `M ${x} 26
+      C ${x + dir * 16} 40, ${x + dir * 46} 58, ${x + dir * 34} 96
+      C ${x + dir * 20} 132, ${x + dir * 28} 150, ${x + dir * 6} 186
+      C ${x + dir * 2} 132, ${x - dir * 6} 78, ${x} 26 Z`;
+    return `<path fill="url(#velvet)" d="${shape}"/>`;
+  };
+  return `<svg class="curtain-art" viewBox="0 0 340 500" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <filter id="cloth" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="noise"/>
+        <feColorMatrix in="noise" type="saturate" values="0" result="gray"/>
+        <feComponentTransfer in="gray" result="grain">
+          <feFuncA type="linear" slope="0.22"/>
+        </feComponentTransfer>
+        <feBlend in="SourceGraphic" in2="grain" mode="multiply"/>
+      </filter>
+      <linearGradient id="velvet" x1="0" y1="0" x2="1" y2="0.15">
+        <stop offset="0" stop-color="#071428"/>
+        <stop offset="0.2" stop-color="#102848"/>
+        <stop offset="0.46" stop-color="#6d8eb4"/>
+        <stop offset="0.55" stop-color="#16325c"/>
+        <stop offset="1" stop-color="#050e22"/>
+      </linearGradient>
+      <linearGradient id="gap" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#16325c"/>
+        <stop offset="0.5" stop-color="#040814"/>
+        <stop offset="1" stop-color="#16325c"/>
+      </linearGradient>
+      <linearGradient id="rod" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f3e2b0"/>
+        <stop offset="0.42" stop-color="#c9a24a"/>
+        <stop offset="1" stop-color="#6e4e16"/>
+      </linearGradient>
+      <radialGradient id="knob" cx="35%" cy="32%" r="70%">
+        <stop offset="0" stop-color="#f3e2b0"/>
+        <stop offset="0.5" stop-color="#c9a24a"/>
+        <stop offset="1" stop-color="#5c4014"/>
+      </radialGradient>
+      ${left.defs}${right.defs}
+    </defs>
+    <g filter="url(#cloth)">
+      ${left.body}
+      ${right.body}
+      ${jabot(8, false)}
+      ${jabot(332, true)}
+      ${curtainSwag(6, 132, 26, 132)}
+      ${curtainSwag(208, 334, 26, 132)}
+      ${curtainSwag(88, 252, 24, 168)}
+    </g>
+    <rect x="22" y="18" width="296" height="11" rx="5.5" fill="url(#rod)"/>
+    <circle cx="18" cy="23" r="10" fill="url(#knob)"/>
+    <circle cx="322" cy="23" r="10" fill="url(#knob)"/>
+  </svg>`;
+}
+
+function addCurtainDoor(parent, room) {
+  addDoor(parent, room);
+  const openingTop = -210;
+  const curtain = addPlane(parent, "curtain", {
+    x: 0,
+    y: (openingTop + FLOOR) / 2,
+    z: room.z1 - 14,
+    w: DOOR * 2 + 36,
+    h: FLOOR - openingTop + 18,
+    ry: 180,
+  });
+  curtain.innerHTML = curtainMarkup();
+  curtain.setAttribute("aria-hidden", "true");
+  const sign = addPlane(parent, "future-sign", {
+    x: 0,
+    y: openingTop - 28,
+    z: room.z1 - 16,
+    w: 560,
+    h: 88,
+    ry: 180,
+  });
+  sign.textContent = room.curtain;
 }
 
 function addWindow(parent, room) {
@@ -279,7 +412,7 @@ function hangWork(wall, item, room) {
       <div class="frame"><div class="slip">
         <div class="canvas${item.fit === "portrait" ? " portrait" : ""}" style="width:${item.w}px;height:${item.h}px">${item.image ? `<img src="${item.image}" alt="${item.title}" decoding="async">` : `${item.svg || ""}${item.fit === "portrait" ? `<span class="slot-mark">Місце для портрета</span>` : ""}`}</div>
       </div></div>
-      ${room.id === "fame" ? "" : caption(item)}`;
+      ${room.id === "fame" || room.id === "staff" ? "" : caption(item)}`;
   }
   bind(button, item);
 }
@@ -419,7 +552,8 @@ function buildRoom(room) {
       <div class="rule"></div>
       <p class="hours">Київ · з 2006 року</p>`;
   }
-  if (room.window) addWindow(group, room);
+  if (room.curtain) addCurtainDoor(group, room);
+  else if (room.window) addWindow(group, room);
   else addDoor(group, room);
 
   const west = addSide(group, room, { x: X0, z0: room.z0, z1: room.z1, ry: 90 });
@@ -725,18 +859,19 @@ function furnish(room) {
   if (room.id === "origin") addBench(group, -560, 2460);
   if (room.id === "gold") addBench(group, 560, 4500);
   if (room.id === "fame") addBench(group, 540, 6060);
+  if (room.id === "staff") addBench(group, -540, 7860);
   for (const item of pedestals) {
     if (item.room === room.id) addTrophyPedestal(group, item);
   }
   if (room.id !== "arena") return;
   sculptures.forEach((item) => addSculpture(group, item));
-  addBench(group, 480, 7280);
+  addBench(group, 480, 9080);
   benchNote.roomName = room.name;
-  benchNote.stand = { x: 480, z: 7100, yaw: 0, pitch: 2 };
+  benchNote.stand = { x: 480, z: 8900, yaw: 0, pitch: 2 };
   const benchHit = addPlane(group, "plaque", {
     x: 480,
     y: FLOOR - 70,
-    z: 7220,
+    z: 9020,
     w: 150,
     h: 52,
     ry: 180,
@@ -768,7 +903,7 @@ function syncMounted() {
 function boot() {
   for (const room of rooms) {
     const solidSouth = room.z0 === 0;
-    const solidNorth = Boolean(room.window);
+    const solidNorth = Boolean(room.window || room.curtain);
     walk.push({
       x0: X0 + INSET,
       x1: X1 - INSET,
@@ -784,12 +919,13 @@ function boot() {
   else rooms.forEach((room) => mountRoom(room));
 
   if (!phone) {
+    const end = rooms.at(-1).z1;
     addPlane(world, "runner", {
       x: 0,
       y: FLOOR - 16,
-      z: 4360,
+      z: end / 2,
       w: 16,
-      h: 8400,
+      h: end - 120,
       rx: FLOOR_RX,
     });
   }
@@ -799,21 +935,9 @@ function boot() {
   gsap.set(sheet, { autoAlpha: 0, y: 20 });
   syncRoom(true);
   render();
-  gsap.to("#fade", { autoAlpha: 0, duration: dur(1.15), ease: "power2.out" });
-  gsap.fromTo(
-    "#intro .eyebrow, #intro h1, #intro .lead, #enter, #intro .fine",
-    { y: 18, autoAlpha: 0 },
-    { y: 0, autoAlpha: 1, stagger: 0.08, duration: dur(0.9), ease: "power3.out", delay: 0.15 },
-  );
-  if (!phone) {
-    introTween = gsap.to(cam, {
-      z: cam.z + (calm ? 0 : 26),
-      duration: 3.4,
-      yoyo: true,
-      repeat: -1,
-      ease: "sine.inOut",
-    });
-  }
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => document.documentElement.classList.add("scene"));
+  });
   gsap.ticker.add(frame);
 }
 
